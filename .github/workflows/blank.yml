@@ -34,7 +34,7 @@ jobs:   # કામોની યાદી
           python-version: "3.12"   # કયું version
 
       # 3) code ને જોઈતી library install કરો
-      - run: pip install pandas numpy tzdata   # ગણતરી અને timezone માટે
+      - run: pip install -r requirements.txt   # requirements.txt માંની library
 
       # 4) પહેલા કયા box મોકલાઈ ગયા તેની યાદી (sent.json) પાછી લાવો
       - uses: actions/cache/restore@v4   # cache માંથી file પાછી લાવે
