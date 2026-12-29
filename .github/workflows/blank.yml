@@ -1,0 +1,64 @@
+# Actions tab માં દેખાતું નામ
+name: CRT Scanner   # workflow નું નામ
+
+# script ક્યારે ચલાવવી
+on:   # નીચેના કોઈ પણ કારણે ચાલશે
+  schedule:   # timer પ્રમાણે આપોઆપ
+    # 5 ભાગ: મિનિટ, કલાક, તારીખ, મહિનો, વાર  (* એટલે "દરેક")
+    # "2-59/5 * * * *" = દર કલાકની 2, 7, 12, 17 ... 57 મી મિનિટે
+    # એટલે દરેક 5m candle બંધ થયાની 2 મિનિટ પછી
+    - cron: "2-59/5 * * * *"   # દર 5 મિનિટે એક વાર
+  # Actions tab માં "Run workflow" બટન આપે છે (હાથથી ચલાવવા)
+  workflow_dispatch:   # હાથથી ચલાવવાની છૂટ
+
+# એક run ચાલુ હોય ત્યારે બીજો સાથે ન ચાલે, રાહ જુએ
+concurrency:   # એકસાથે ચાલવા પર નિયંત્રણ
+  group: crt   # આ નામવાળા run વારાફરતી ચાલે
+
+# કરવાનું કામ
+jobs:   # કામોની યાદી
+  scan:   # કામનું નામ
+    # GitHub નું Linux computer વાપરવું
+    runs-on: ubuntu-latest   # Ubuntu Linux નું નવું version
+    # કંઈ અટકી જાય તો 5 મિનિટમાં બંધ
+    timeout-minutes: 5   # વધુમાં વધુ 5 મિનિટ
+
+    # નીચેના step ઉપરથી નીચે એક પછી એક ચાલે
+    steps:   # પગલાંની યાદી
+      # 1) તમારી repo ની file એ computer પર લાવો
+      - uses: actions/checkout@v4   # GitHub નું તૈયાર action
+
+      # 2) Python 3.12 install કરો
+      - uses: actions/setup-python@v5   # Python ગોઠવનાર action
+        with:   # action ને આપવાની માહિતી
+          python-version: "3.12"   # કયું version
+
+      # 3) code ને જોઈતી library install કરો
+      - run: pip install pandas numpy tzdata   # ગણતરી અને timezone માટે
+
+      # 4) પહેલા કયા box મોકલાઈ ગયા તેની યાદી (sent.json) પાછી લાવો
+      - uses: actions/cache/restore@v4   # cache માંથી file પાછી લાવે
+        with:   # restore ની વિગત
+          path: sent.json   # કઈ file
+          key: crt-state-${{ github.run_id }}   # આ run ની ચાવી (નવી હોય એટલે સીધી ન મળે)
+          restore-keys: crt-state-   # તો આ નામથી શરૂ થતી સૌથી નવી cache લો
+
+      # 5) મુખ્ય step: scanner ચલાવો
+      - run: python crt_actions.py   # CRT ચેક કરી Telegram પર મોકલે
+        env:   # script ને આપવાની કિંમતો
+          # આ ત્રણ કિંમત GitHub Secrets માંથી આવે. અહીં token લખવા નહીં
+          OANDA_TOKEN: ${{ secrets.OANDA_TOKEN }}   # ભાવ લાવવાનો token
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}   # Telegram bot નો token
+          TG_CHAT: ${{ secrets.TG_CHAT }}   # કયા chat માં મોકલવું
+          # કયું timeframe: "1H", "5m" અથવા "1H,5m"
+          TFS: "5m"   # હાલ ફક્ત 5m
+          # "Run workflow" દબાવો ત્યારે જ test message જાય
+          TEST: ${{ github.event_name == 'workflow_dispatch' }}   # હાથથી ચલાવ્યું તો true
+
+      # 6) નવી યાદી સાચવો, જેથી એ જ box ફરી ન મોકલાય
+      - uses: actions/cache/save@v4   # file ને cache માં મૂકે
+        # step 5 માં ભૂલ આવે તો પણ, file હોય તો સાચવો
+        if: always() && hashFiles('sent.json') != ''   # sent.json હોય તો જ
+        with:   # save ની વિગત
+          path: sent.json   # કઈ file
+          key: crt-state-${{ github.run_id }}-${{ github.run_attempt }}   # દરેક વખતે નવી ચાવી
